@@ -55,11 +55,12 @@ async function renderPng(text: string, opacity = 1) {
  * Keep the final layout fixed while revealing one word at a time.
  * Invisible future words reserve their space so previous words never shift.
  */
-function svgForProgressiveWords(words: string[], visibleCount: number, activeOpacity: number) {
+function svgForProgressiveWords(words: string[], visibleCount: number, activeColor: string) {
   const lines: Array<Array<{ word: string; index: number }>> = [];
   let line: Array<{ word: string; index: number }> = [];
   let lineLength = 0;
 
+  // Calculate the complete layout once so existing words never move.
   words.forEach((word, index) => {
     const nextLength = lineLength ? lineLength + 1 + word.length : word.length;
     if (nextLength > 13 && line.length) {
@@ -83,24 +84,24 @@ function svgForProgressiveWords(words: string[], visibleCount: number, activeOpa
 
   const textLines = lines.map((items, lineIndex) => {
     const spans = items.map((item, itemIndex) => {
-      const opacity = item.index < visibleCount - 1
-        ? 1
+      const fill = item.index < visibleCount - 1
+        ? '#000000'
         : item.index === visibleCount - 1
-          ? activeOpacity
-          : 0;
-      return `${itemIndex ? ' ' : ''}<tspan opacity="${opacity}">${escapeXml(item.word)}</tspan>`;
+          ? activeColor
+          : '#ffffff';
+      return `${itemIndex ? ' ' : ''}<tspan fill="${fill}">${escapeXml(item.word)}</tspan>`;
     }).join('');
     return `<text x="256" y="${startY + lineIndex * lineHeight}" text-anchor="middle">${spans}</text>`;
   }).join('');
 
   return `<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
     <rect width="512" height="512" fill="#fff"/>
-    <g fill="#000" font-family="Liberation Sans" font-size="${fontSize}" font-weight="700" font-style="normal" letter-spacing="0">${textLines}</g>
+    <g font-family="Liberation Sans" font-size="${fontSize}" font-weight="700" font-style="normal" letter-spacing="0">${textLines}</g>
   </svg>`;
 }
 
-async function renderProgressivePng(words: string[], visibleCount: number, activeOpacity: number) {
-  const renderer = new Resvg(svgForProgressiveWords(words, visibleCount, activeOpacity), {
+async function renderProgressivePng(words: string[], visibleCount: number, activeColor: string) {
+  const renderer = new Resvg(svgForProgressiveWords(words, visibleCount, activeColor), {
     fitTo: { mode: 'original' },
     font: { loadSystemFonts: false, fontFiles: [FONT_PATH], defaultFontFamily: 'Liberation Sans' }
   });
@@ -181,21 +182,23 @@ export async function animatedWebp(text: string) {
   const frames: Buffer[] = [];
   const delays: number[] = [];
 
-  // The layout is fixed from the start; only the newly arriving word fades in.
-  const opacitySteps = [0.2, 0.45, 0.72, 1];
+  // The new word transitions from light grey to black. Earlier words stay
+  // black, and future words stay white (invisible), so no word blinks.
+  const revealShades = [
+    { color: '#b8b8b8', delay: 120 },
+    { color: '#666666', delay: 120 },
+    { color: '#000000', delay: 420 }
+  ];
 
   const blank = await renderPng('');
   frames.push(await sharp(blank).webp({ quality: 86, effort: 4 }).toBuffer());
-  delays.push(100);
+  delays.push(180);
 
   for (let count = 1; count <= words.length; count++) {
-    for (let step = 0; step < opacitySteps.length; step++) {
-      const png = await renderProgressivePng(words, count, opacitySteps[step]);
+    for (const shade of revealShades) {
+      const png = await renderProgressivePng(words, count, shade.color);
       frames.push(await sharp(png).webp({ quality: 86, effort: 4 }).toBuffer());
-      // 180 ms fade-in, followed by a short reading pause.
-      delays.push(step === opacitySteps.length - 1
-        ? (count === words.length ? 520 : 115)
-        : 45);
+      delays.push(shade.delay);
     }
   }
 
