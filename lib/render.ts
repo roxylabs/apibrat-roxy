@@ -103,12 +103,12 @@ export async function animatedWebp(text: string) {
   // input Sharp may encode only the first frame as a static WebP.
   const { data, info } = await sharp(stackedFrames, {
     pages: frameCount,
-    raw: {
+    raw: ({
       width: SIZE,
       height: SIZE * frameCount,
       channels: 4,
       pageHeight: SIZE
-    }
+    } as any)
   })
     .webp({
       quality: 82,
