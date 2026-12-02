@@ -101,7 +101,7 @@ export async function animatedWebp(text: string) {
 
   // Explicit pages + raw.pageHeight are important: without a multi-page
   // input Sharp may encode only the first frame as a static WebP.
-  const { data } = await sharp(stackedFrames, {
+  const data = await sharp(stackedFrames, {
     // raw.pageHeight tells libvips that the vertically stacked raw buffer
     // contains multiple frames. Do not set the top-level `pages` option here:
     // it can make libvips query a missing `n-pages` field in serverless builds.
@@ -118,7 +118,7 @@ export async function animatedWebp(text: string) {
       loop: 0,
       delay: delays
     })
-    .toBuffer({ resolveWithObject: true });
+    .toBuffer();
 
   // The frame count is deterministic from the input text. Avoid a second
   // animated metadata read, which triggers vips_image_get('n-pages') on some
