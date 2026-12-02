@@ -1,5 +1,4 @@
 import sharp from 'sharp';
-import { encodeAnimation } from 'wasm-webp';
 
 export const SIZE = 512;
 function escapeXml(value: string) { return value.replace(/[<>&"']/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]!)); }
@@ -17,18 +16,41 @@ function svgFor(text: string, revealedWords: number, opacity = 1) {
 }
 export async function staticWebp(text: string) { return sharp(svgFor(text, text.split(' ').length)).webp({ quality: 90 }).toBuffer(); }
 export async function animatedWebp(text: string) {
-  const words = text.split(' '); const frames: { data: Uint8Array; duration: number; config?: { quality: number } }[] = [];
-  frames.push({ data: await sharp(svgFor('', 0)).ensureAlpha().raw().toBuffer(), duration: 180 });
+  const words = text.split(' ');
+  const rawFrames: Buffer[] = [];
+  const delays: number[] = [];
+
+  // Start with a clean white frame, then reveal each word using a short fade-in.
+  rawFrames.push(await sharp(svgFor('', 0)).ensureAlpha().raw().toBuffer());
+  delays.push(180);
+
   for (let count = 1; count <= words.length; count++) {
     for (const alpha of [0.28, 0.55, 0.8, 1]) {
-      const rgba = await sharp(svgFor(words.slice(0, count).join(' '), count, alpha)).ensureAlpha().raw().toBuffer();
-      frames.push({ data: new Uint8Array(rgba), duration: 75, config: { quality: 82 } });
+      rawFrames.push(
+        await sharp(svgFor(words.slice(0, count).join(' '), count, alpha))
+          .ensureAlpha()
+          .raw()
+          .toBuffer()
+      );
+      delays.push(75);
     }
   }
-  const encoded = await encodeAnimation(SIZE, SIZE, false, frames);
-  if (!encoded) throw new Error('Animated WebP encoding failed');
-  return Buffer.from(encoded);
+
+  // libvips (through sharp) can encode multi-page raw input as animated WebP.
+  // pageHeight identifies the height of each frame in the vertically stacked buffer.
+  const stackedFrames = Buffer.concat(rawFrames);
+  return sharp(stackedFrames, {
+    raw: {
+      width: SIZE,
+      height: SIZE * rawFrames.length,
+      channels: 4,
+      pageHeight: SIZE
+    }
+  })
+    .webp({ quality: 82, loop: 0, delay: delays })
+    .toBuffer();
 }
+
 export function validateText(raw: string | null) {
   const text = (raw || '').trim().replace(/\s+/g, ' ');
   if (!text) throw new Error('Masukkan teks terlebih dahulu.');
