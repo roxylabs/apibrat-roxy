@@ -3,23 +3,20 @@ import { animatedWebp, validateText } from '../../../lib/render';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
   try {
     const text = validateText(req.nextUrl.searchParams.get('text'));
-    const image = await animatedWebp(text);
-    // Jangan meminta metadata dengan animated:true. Pada beberapa build libvips
-    // (termasuk runtime serverless) properti internal n-pages tidak tersedia.
-    // Jumlah frame sudah diketahui dari proses pembentukan animasi.
-    const frameCount = 1 + validateText(text).split(/\s+/).length * 4;
-
-    return new NextResponse(new Uint8Array(image), {
+    const { data, frameCount } = await animatedWebp(text);
+    return new NextResponse(new Uint8Array(data), {
       headers: {
         'Content-Type': 'image/webp',
+        'Content-Length': String(data.length),
         'Content-Disposition': 'inline; filename="brat-animated.webp"',
-        'Cache-Control': 'no-store',
-        'X-Animation-Frames': String(frameCount)
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        'X-Animation-Frames': String(frameCount),
+        'X-Animation-Format': 'ANIM/ANMF'
       }
     });
   } catch (error) {
