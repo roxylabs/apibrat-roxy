@@ -45,7 +45,7 @@ export async function animatedWebp(text: string) {
       height: SIZE * rawFrames.length,
       channels: 4,
       pageHeight: SIZE
-    }
+    } as any
   })
     .webp({ quality: 82, loop: 0, delay: delays })
     .toBuffer();
