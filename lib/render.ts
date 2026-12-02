@@ -124,17 +124,23 @@ export async function animatedWebp(text: string) {
   const words = text.trim().split(/\s+/).filter(Boolean);
   const frames: Buffer[] = [];
   const delays: number[] = [];
-  const states: Array<{ text: string; opacity: number; delay: number }> = [
-    { text: '', opacity: 1, delay: 180 }
+
+  // Tampilkan satu kata tambahan pada setiap frame. Semua kata yang sudah
+  // muncul tetap menggunakan opacity penuh sehingga tidak berkedip kembali.
+  const states: Array<{ text: string; delay: number }> = [
+    { text: '', delay: 180 }
   ];
+
   for (let count = 1; count <= words.length; count++) {
-    for (const opacity of [0.25, 0.5, 0.75, 1]) {
-      states.push({ text: words.slice(0, count).join(' '), opacity, delay: 85 });
-    }
+    states.push({
+      text: words.slice(0, count).join(' '),
+      // Tempo lebih tenang; tahan frame terakhir lebih lama agar terbaca.
+      delay: count === words.length ? 1100 : 320
+    });
   }
 
   for (const state of states) {
-    const png = await renderPng(state.text, state.opacity);
+    const png = await renderPng(state.text, 1);
     frames.push(await sharp(png).webp({ quality: 86, effort: 4 }).toBuffer());
     delays.push(state.delay);
   }
