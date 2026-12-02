@@ -51,6 +51,62 @@ async function renderPng(text: string, opacity = 1) {
   return Buffer.from(renderer.render().asPng());
 }
 
+/**
+ * Keep the final layout fixed while revealing one word at a time.
+ * Invisible future words reserve their space so previous words never shift.
+ */
+function svgForProgressiveWords(words: string[], visibleCount: number, activeOpacity: number) {
+  const lines: Array<Array<{ word: string; index: number }>> = [];
+  let line: Array<{ word: string; index: number }> = [];
+  let lineLength = 0;
+
+  words.forEach((word, index) => {
+    const nextLength = lineLength ? lineLength + 1 + word.length : word.length;
+    if (nextLength > 13 && line.length) {
+      lines.push(line);
+      line = [];
+      lineLength = 0;
+    }
+    line.push({ word, index });
+    lineLength = lineLength ? lineLength + 1 + word.length : word.length;
+  });
+  if (line.length) lines.push(line);
+
+  const longest = Math.max(1, ...lines.map(items =>
+    items.reduce((sum, item) => sum + item.word.length, 0) + items.length - 1
+  ));
+  const fontSize = Math.max(34, Math.min(118, Math.floor(Math.min(
+    430 / (longest * 0.62), 410 / Math.max(1, lines.length * 1.18)
+  ))));
+  const lineHeight = fontSize * 1.08;
+  const startY = SIZE / 2 - ((lines.length - 1) * lineHeight) / 2 + fontSize * 0.34;
+
+  const textLines = lines.map((items, lineIndex) => {
+    const spans = items.map((item, itemIndex) => {
+      const opacity = item.index < visibleCount - 1
+        ? 1
+        : item.index === visibleCount - 1
+          ? activeOpacity
+          : 0;
+      return `${itemIndex ? ' ' : ''}<tspan opacity="${opacity}">${escapeXml(item.word)}</tspan>`;
+    }).join('');
+    return `<text x="256" y="${startY + lineIndex * lineHeight}" text-anchor="middle">${spans}</text>`;
+  }).join('');
+
+  return `<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+    <rect width="512" height="512" fill="#fff"/>
+    <g fill="#000" font-family="Liberation Sans" font-size="${fontSize}" font-weight="700" font-style="normal" letter-spacing="0">${textLines}</g>
+  </svg>`;
+}
+
+async function renderProgressivePng(words: string[], visibleCount: number, activeOpacity: number) {
+  const renderer = new Resvg(svgForProgressiveWords(words, visibleCount, activeOpacity), {
+    fitTo: { mode: 'original' },
+    font: { loadSystemFonts: false, fontFiles: [FONT_PATH], defaultFontFamily: 'Liberation Sans' }
+  });
+  return Buffer.from(renderer.render().asPng());
+}
+
 export async function staticWebp(text: string) {
   return sharp(await renderPng(text)).webp({ quality: 90, effort: 4 }).toBuffer();
 }
@@ -125,24 +181,22 @@ export async function animatedWebp(text: string) {
   const frames: Buffer[] = [];
   const delays: number[] = [];
 
-  // Tampilkan satu kata tambahan pada setiap frame. Semua kata yang sudah
-  // muncul tetap menggunakan opacity penuh sehingga tidak berkedip kembali.
-  const states: Array<{ text: string; delay: number }> = [
-    { text: '', delay: 180 }
-  ];
+  // The layout is fixed from the start; only the newly arriving word fades in.
+  const opacitySteps = [0.2, 0.45, 0.72, 1];
+
+  const blank = await renderPng('');
+  frames.push(await sharp(blank).webp({ quality: 86, effort: 4 }).toBuffer());
+  delays.push(100);
 
   for (let count = 1; count <= words.length; count++) {
-    states.push({
-      text: words.slice(0, count).join(' '),
-      // Tempo lebih tenang; tahan frame terakhir lebih lama agar terbaca.
-      delay: count === words.length ? 1100 : 320
-    });
-  }
-
-  for (const state of states) {
-    const png = await renderPng(state.text, 1);
-    frames.push(await sharp(png).webp({ quality: 86, effort: 4 }).toBuffer());
-    delays.push(state.delay);
+    for (let step = 0; step < opacitySteps.length; step++) {
+      const png = await renderProgressivePng(words, count, opacitySteps[step]);
+      frames.push(await sharp(png).webp({ quality: 86, effort: 4 }).toBuffer());
+      // 180 ms fade-in, followed by a short reading pause.
+      delays.push(step === opacitySteps.length - 1
+        ? (count === words.length ? 520 : 115)
+        : 45);
+    }
   }
 
   const data = makeAnimatedWebP(frames, delays);
