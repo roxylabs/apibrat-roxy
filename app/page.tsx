@@ -18,7 +18,7 @@ export default function Home() {
     for (const word of words) { const next = line ? `${line} ${word}` : word; if (next.length > 13 && line) { lines.push(line); line = word; } else line = next; }
     if (line) lines.push(line);
     const size = Math.min(92, 520 / Math.max(1, ...lines.map(x => x.length * .52)));
-    ctx.fillStyle = '#111'; ctx.font = `italic 900 ${size}px Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#111'; ctx.font = `400 ${size}px Arial, Helvetica, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const lineH = size * .92; const startY = canvas.height/2 - ((lines.length-1)*lineH)/2;
     lines.forEach((v,i) => ctx.fillText(v, canvas.width/2, startY+i*lineH));
   }, [text]);

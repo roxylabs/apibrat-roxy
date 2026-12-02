@@ -12,7 +12,7 @@ function svgFor(text: string, revealedWords: number, opacity = 1) {
   const longest = Math.max(1, ...lines.map(x => x.length)); const fontSize = Math.max(25, Math.min(100, 420 / (longest * 0.56)));
   const lineHeight = fontSize * 0.94; const startY = SIZE / 2 - ((lines.length - 1) * lineHeight) / 2 + fontSize * 0.34;
   const tspans = lines.map((line, i) => `<text x="256" y="${startY + i * lineHeight}" text-anchor="middle">${escapeXml(line)}</text>`).join('');
-  return Buffer.from(`<svg width="512" height="512" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" fill="white"/><g fill="#111" opacity="${opacity}" font-family="Arial,Helvetica,sans-serif" font-size="${fontSize}" font-weight="900" font-style="italic" letter-spacing="-2">${tspans}</g></svg>`);
+  return Buffer.from(`<svg width="512" height="512" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" fill="white"/><g fill="#111" opacity="${opacity}" font-family="DejaVu Sans,Arial,Helvetica,sans-serif" font-size="${fontSize}" font-weight="400" font-style="normal" letter-spacing="0">${tspans}</g></svg>`);
 }
 export async function staticWebp(text: string) { return sharp(svgFor(text, text.split(' ').length)).webp({ quality: 90 }).toBuffer(); }
 export async function animatedWebp(text: string) {
